@@ -10,6 +10,7 @@ import { addInterval } from '../src/modules/billing/period.js';
 import { EntitlementsService } from '../src/modules/billing/entitlements.service.js';
 import type { Env } from '../src/config/env.js';
 import type { PrismaService } from '../src/infra/prisma/prisma.service.js';
+import { photoLinks } from '../src/modules/telegram/bot-api.js';
 import { createTestApp, ISSUER, AUDIENCE } from './helpers.js';
 
 const sub = '3f2b8a52-6a53-4f6c-9d9a-0a3b6f3c1c11';
@@ -87,6 +88,19 @@ describe('helpers', () => {
     expect(safeEqualHex(sha256('a'), sha256('a'))).toBe(true);
     expect(safeEqualHex(sha256('a'), sha256('b'))).toBe(false);
     expect(safeEqualHex('abcd', 'ab')).toBe(false);
+  });
+});
+
+describe('photoLinks', () => {
+  it('hides each photo URL behind its "Фото N" label and previews the first one', () => {
+    const text = 'Фото 1 в тексте покупателя\n\n📷 Фото 1 · Фото 2\n\nСтатус';
+    const r = photoLinks(text, ['https://a/1.jpg', 'https://a/2.jpg']);
+    expect(r.link_preview_options).toEqual({ url: 'https://a/1.jpg', prefer_large_media: true });
+    // The labels on the photo line, not the buyer's own "Фото 1" earlier in the text.
+    expect(r.entities!.map((e) => text.slice(e.offset, e.offset + e.length))).toEqual(['Фото 1', 'Фото 2']);
+    expect(r.entities![0]!.offset).toBe(text.indexOf('📷') + '📷 '.length);
+    expect(text.includes('https://')).toBe(false);
+    expect(photoLinks(text, [])).toEqual({});
   });
 });
 

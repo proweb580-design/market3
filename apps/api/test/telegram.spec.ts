@@ -66,7 +66,6 @@ describe.skipIf(!TEST_DB)('Telegram Mini App sign-in, sessions, linking and bran
     sendPhoto: vi.fn<BotApi['sendPhoto']>(async () => undefined),
     describeBot: vi.fn<BotApi['describeBot']>(async () => undefined),
     sendButtons: vi.fn<BotApi['sendButtons']>(async () => 777),
-    sendPhotos: vi.fn<BotApi['sendPhotos']>(async () => undefined),
     editButtons: vi.fn<BotApi['editButtons']>(async () => undefined),
     answerCallback: vi.fn<BotApi['answerCallback']>(async () => undefined),
   };
@@ -350,13 +349,13 @@ describe.skipIf(!TEST_DB)('Telegram Mini App sign-in, sessions, linking and bran
       expect(bot.answerCallback).toHaveBeenLastCalledWith(SUPPORT_BOT, 'cb0', 'Обращение не найдено');
 
       await hook(integrationId, secret, { callback_query: { id: 'cb1', data: `IN_PROGRESS:${ticket.id}`, from: { first_name: 'Max' }, message: { chat: { id: GROUP } } } }).expect(200);
-      expect(bot.editButtons).toHaveBeenLastCalledWith(SUPPORT_BOT, GROUP, 777, expect.stringContaining('В работе — Max'), [{ text: '✅ Решено', data: `RESOLVED:${ticket.id}` }]);
+      expect(bot.editButtons).toHaveBeenLastCalledWith(SUPPORT_BOT, GROUP, 777, expect.stringContaining('В работе — Max'), [{ text: '✅ Решено', data: `RESOLVED:${ticket.id}` }], []);
       expect((await owner.get(`/organizations/${org.id}/support/tickets?status=IN_PROGRESS`).expect(200)).body.items[0]).toMatchObject({ id: ticket.id, assignee: 'Max' });
 
       const done = (await owner.patch(`/organizations/${org.id}/support/tickets/${ticket.id}`, { status: 'RESOLVED' }).expect(200)).body;
       expect(done).toMatchObject({ status: 'RESOLVED', assignee: 'Max' });
       expect(done.resolvedAt).toBeTruthy();
-      expect(bot.editButtons).toHaveBeenLastCalledWith(SUPPORT_BOT, GROUP, 777, expect.stringContaining('Решено — Max'), [{ text: '↩️ Открыть снова', data: `NEW:${ticket.id}` }]);
+      expect(bot.editButtons).toHaveBeenLastCalledWith(SUPPORT_BOT, GROUP, 777, expect.stringContaining('Решено — Max'), [{ text: '↩️ Открыть снова', data: `NEW:${ticket.id}` }], []);
       expect((await owner.get(`/organizations/${org.id}/support/tickets`).expect(200)).body.open).toBe(0);
 
       await owner.del(`/organizations/${org.id}/integrations/telegram-support`).expect(204);

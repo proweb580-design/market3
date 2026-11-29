@@ -9,16 +9,15 @@ export interface BotApi {
   setWebhook(token: string, url: string, secretToken: string, allowedUpdates?: string[]): Promise<void>;
   deleteWebhook(token: string): Promise<void>;
   setChatMenuButton(token: string, text: string, webAppUrl: string): Promise<void>;
-  sendMessage(token: string, chatId: number, text: string, button?: { text: string; webAppUrl: string }): Promise<void>;
+  /** `photoUrls`: see {@link photoLinks}. */
+  sendMessage(token: string, chatId: number, text: string, button?: { text: string; webAppUrl: string }, photoUrls?: string[]): Promise<void>;
   /** A photo (by HTTPS URL) with an HTML caption and rows of Mini App buttons. */
   sendPhoto(token: string, chatId: number, photoUrl: string, caption: string, rows: WebAppButton[][]): Promise<void>;
-  /** Photos by HTTPS URL: one as a photo, several as an album; optionally as a reply to `replyTo`. */
-  sendPhotos(token: string, chatId: number, photoUrls: string[], replyTo?: number): Promise<void>;
   /** What an empty chat shows before /start, the bot's profile line, and its command menu. */
   describeBot(token: string, info: { shortDescription: string; description: string; commands: { command: string; description: string }[] }): Promise<void>;
   /** A message with one row of callback buttons; returns its message_id. */
-  sendButtons(token: string, chatId: number, text: string, buttons: CallbackButton[]): Promise<number>;
-  editButtons(token: string, chatId: number, messageId: number, text: string, buttons: CallbackButton[]): Promise<void>;
+  sendButtons(token: string, chatId: number, text: string, buttons: CallbackButton[], photoUrls?: string[]): Promise<number>;
+  editButtons(token: string, chatId: number, messageId: number, text: string, buttons: CallbackButton[], photoUrls?: string[]): Promise<void>;
   answerCallback(token: string, callbackQueryId: string, text?: string): Promise<void>;
 }
 
@@ -34,6 +33,20 @@ export interface CallbackButton {
 }
 
 const keyboard = (buttons: CallbackButton[]) => ({ inline_keyboard: buttons.length ? [buttons.map((b) => ({ text: b.text, callback_data: b.data }))] : [] });
+
+/**
+ * Photos inside one plain-text message, with no URL in sight: the first shows as a large link preview,
+ * and each "Фото N" in the text becomes a hidden link (entities, so no parse_mode for buyer text to abuse).
+ */
+export function photoLinks(text: string, photoUrls: string[] = []) {
+  if (!photoUrls.length) return {};
+  const entities = photoUrls.flatMap((url, i) => {
+    const label = `Фото ${i + 1}`;
+    const offset = text.lastIndexOf(label);
+    return offset < 0 ? [] : [{ type: 'text_link', offset, length: label.length, url }];
+  });
+  return { entities, link_preview_options: { url: photoUrls[0], prefer_large_media: true } };
+}
 
 export class BotApiError extends Error {}
 
@@ -67,10 +80,11 @@ export class HttpBotApi implements BotApi {
     await this.call(token, 'setChatMenuButton', { menu_button: { type: 'web_app', text, web_app: { url: webAppUrl } } });
   }
 
-  async sendMessage(token: string, chatId: number, text: string, button?: { text: string; webAppUrl: string }) {
+  async sendMessage(token: string, chatId: number, text: string, button?: { text: string; webAppUrl: string }, photoUrls?: string[]) {
     await this.call(token, 'sendMessage', {
       chat_id: chatId,
       text,
+      ...photoLinks(text, photoUrls),
       ...(button ? { reply_markup: { inline_keyboard: [[{ text: button.text, web_app: { url: button.webAppUrl } }]] } } : {}),
     });
   }
@@ -85,26 +99,20 @@ export class HttpBotApi implements BotApi {
     });
   }
 
-  async sendPhotos(token: string, chatId: number, photoUrls: string[], replyTo?: number) {
-    if (!photoUrls.length) return;
-    const reply = replyTo ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } } : {};
-    if (photoUrls.length === 1) await this.call(token, 'sendPhoto', { chat_id: chatId, photo: photoUrls[0], ...reply });
-    else await this.call(token, 'sendMediaGroup', { chat_id: chatId, media: photoUrls.slice(0, 10).map((url) => ({ type: 'photo', media: url })), ...reply });
-  }
-
   async describeBot(token: string, info: { shortDescription: string; description: string; commands: { command: string; description: string }[] }) {
     await this.call(token, 'setMyShortDescription', { short_description: info.shortDescription.slice(0, 120) });
     await this.call(token, 'setMyDescription', { description: info.description.slice(0, 512) });
     await this.call(token, 'setMyCommands', { commands: info.commands });
   }
 
-  async sendButtons(token: string, chatId: number, text: string, buttons: CallbackButton[]) {
-    const sent = await this.call<{ message_id: number }>(token, 'sendMessage', { chat_id: chatId, text, reply_markup: keyboard(buttons) });
+  async sendButtons(token: string, chatId: number, text: string, buttons: CallbackButton[], photoUrls?: string[]) {
+    const sent = await this.call<{ message_id: number }>(token, 'sendMessage', { chat_id: chatId, text, ...photoLinks(text, photoUrls), reply_markup: keyboard(buttons) });
     return sent.message_id;
   }
 
-  async editButtons(token: string, chatId: number, messageId: number, text: string, buttons: CallbackButton[]) {
-    await this.call(token, 'editMessageText', { chat_id: chatId, message_id: messageId, text, reply_markup: keyboard(buttons) });
+  async editButtons(token: string, chatId: number, messageId: number, text: string, buttons: CallbackButton[], photoUrls?: string[]) {
+    // Edits must resend the links, or the preview and the "Фото N" links disappear.
+    await this.call(token, 'editMessageText', { chat_id: chatId, message_id: messageId, text, ...photoLinks(text, photoUrls), reply_markup: keyboard(buttons) });
   }
 
   async answerCallback(token: string, callbackQueryId: string, text?: string) {

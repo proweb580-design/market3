@@ -91,8 +91,7 @@ export class TelegramService {
     const sent = await Promise.allSettled(
       members.map(async (m) => {
         const chatId = Number(m.user.telegramAccount!.telegramId);
-        await this.bot.sendMessage(token, chatId, text);
-        await this.bot.sendPhotos(token, chatId, photoUrls);
+        await this.bot.sendMessage(token, chatId, text, undefined, photoUrls);
       }),
     );
     // A member who never opened the bot can't be messaged.
