@@ -8,7 +8,14 @@ import {
   UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { SUPPORT_TOPIC_LABEL, type PaginationQuery, type SupportMessage, type SupportTicketStatus, type supportTicketsQuerySchema } from '@repo/shared';
+import {
+  SUPPORT_TOPIC_LABEL,
+  type PaginationQuery,
+  type SupportMessage,
+  type supportPhotoIntentSchema,
+  type SupportTicketStatus,
+  type supportTicketsQuerySchema,
+} from '@repo/shared';
 import type { z } from 'zod';
 import { randomToken, safeEqualHex, sha256 } from '../../common/crypto.js';
 import { pageArgs, toPage } from '../../common/pagination.js';
@@ -17,6 +24,8 @@ import { SecretBox } from '../../common/secret-box.js';
 import { ENV, type Env } from '../../config/env.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { mediaUrl } from '../catalog/view.js';
+import { MediaService } from '../media/media.service.js';
 import { BOT_API, type BotApi, BotApiError, type CallbackButton } from '../telegram/bot-api.js';
 import { TelegramService } from '../telegram/telegram.service.js';
 
@@ -47,6 +56,7 @@ interface TicketRow {
   message: string;
   status: SupportTicketStatus;
   assignee: string | null;
+  photoKeys: string[];
 }
 
 const STATUS_LINE: Record<SupportTicketStatus, (who: string | null) => string> = {
@@ -55,14 +65,15 @@ const STATUS_LINE: Record<SupportTicketStatus, (who: string | null) => string> =
   RESOLVED: (who) => `✅ Решено${who ? ` — ${who}` : ''}`,
 };
 
-/** Plain text (no parse_mode): buyer input can't inject markup or links into the team chat. */
-export function ticketText(t: TicketRow, storeName: string) {
+/** Plain text (no parse_mode): buyer input can't inject markup into the team chat. Photo links are ours (storage URLs). */
+export function ticketText(t: TicketRow, storeName: string, photoUrls: string[] = []) {
   return [
     `Обращение · ${SUPPORT_TOPIC_LABEL[t.topic as SupportMessage['topic']] ?? t.topic} · ${storeName}`,
     `От: ${t.name} <${t.email}>`,
     ...(t.orderNumber ? [`Заказ: ${t.orderNumber}`] : []),
     '',
     t.message,
+    ...(photoUrls.length ? ['', ...photoUrls.map((url, i) => `📷 Фото ${i + 1}: ${url}`)] : []),
     '',
     `Статус: ${STATUS_LINE[t.status](t.assignee)}`,
   ].join('\n');
@@ -90,6 +101,7 @@ export class SupportService {
     private readonly db: PrismaService,
     private readonly audit: AuditService,
     private readonly telegram: TelegramService,
+    private readonly media: MediaService,
     @Inject(ENV) private readonly env: Env,
     @Inject(BOT_API) private readonly bot: BotApi,
   ) {
@@ -98,21 +110,38 @@ export class SupportService {
 
   // ── tickets ──
 
+  private store(storeSlug: string) {
+    return this.db.organization.findFirst({ where: { slug: storeSlug, deletedAt: null, status: 'ACTIVE' }, select: { id: true, name: true } });
+  }
+
+  private photoUrls(t: Pick<TicketRow, 'photoKeys'>) {
+    return t.photoKeys.map((key) => mediaUrl(this.env.SUPABASE_URL, key));
+  }
+
+  async photoIntent(storeSlug: string, input: z.infer<typeof supportPhotoIntentSchema>) {
+    const org = await this.store(storeSlug);
+    if (!org) throw new NotFoundException('Store not found');
+    return this.media.supportPhotoIntent(org.id, input);
+  }
+
   /** Storefront form. The ticket is saved first; Telegram delivery is best effort and never fails the request. */
   async create(storeSlug: string, msg: SupportMessage) {
-    const org = await this.db.organization.findFirst({ where: { slug: storeSlug, deletedAt: null, status: 'ACTIVE' }, select: { id: true, name: true } });
+    const org = await this.store(storeSlug);
     if (!org) throw new NotFoundException('Store not found');
+    // Every attached photo must be this store's ticket for a file that really arrived.
+    const photoKeys = [...new Set(await Promise.all(msg.photos.map((ticket) => this.media.supportPhotoKey(org.id, ticket))))];
     const ticket = await this.db.supportTicket.create({
-      data: { organizationId: org.id, name: msg.name, email: msg.email, orderNumber: msg.orderNumber ?? null, topic: msg.topic, message: msg.message },
+      data: { organizationId: org.id, name: msg.name, email: msg.email, orderNumber: msg.orderNumber ?? null, topic: msg.topic, message: msg.message, photoKeys },
     });
 
     try {
       const bot = await this.boundBot(org.id);
+      const text = ticketText(ticket, org.name, this.photoUrls(ticket));
       if (bot) {
-        const messageId = await this.bot.sendButtons(bot.secrets.botToken, bot.config.chatId!, ticketText(ticket, org.name), ticketButtons(ticket));
+        const messageId = await this.bot.sendButtons(bot.secrets.botToken, bot.config.chatId!, text, ticketButtons(ticket));
         await this.db.supportTicket.update({ where: { id: ticket.id }, data: { telegramChatId: BigInt(bot.config.chatId!), telegramMessageId: messageId } });
       } else {
-        await this.telegram.notifyTeam(org.id, ticketText(ticket, org.name));
+        await this.telegram.notifyTeam(org.id, text);
       }
     } catch (e) {
       this.logger.warn(`Ticket ${ticket.id}: Telegram delivery failed: ${String(e)}`);
@@ -123,7 +152,9 @@ export class SupportService {
   async list(tenant: Tenant, q: PaginationQuery & z.infer<typeof supportTicketsQuerySchema>) {
     const where = { organizationId: tenant.organizationId, ...(q.status && { status: q.status }) };
     const [rows, total, open] = await Promise.all([
-      this.db.supportTicket.findMany({ where, orderBy: { createdAt: 'desc' }, ...pageArgs(q), omit: { telegramChatId: true, telegramMessageId: true } }),
+      this.db.supportTicket
+        .findMany({ where, orderBy: { createdAt: 'desc' }, ...pageArgs(q), omit: { telegramChatId: true, telegramMessageId: true } })
+        .then((rows) => rows.map((t) => this.dto(t))),
       this.db.supportTicket.count({ where }),
       this.db.supportTicket.count({ where: { organizationId: tenant.organizationId, status: { not: 'RESOLVED' } } }),
     ]);
@@ -136,8 +167,13 @@ export class SupportService {
     if (!ticket) throw new NotFoundException('Ticket not found');
     const updated = await this.apply(ticket, status, who);
     await this.audit.record(req, { action: 'support.ticket_status', organizationId: tenant.organizationId, entityType: 'support_ticket', entityId: ticketId, metadata: { status } });
-    const { telegramChatId: _c, telegramMessageId: _m, ...dto } = updated;
-    return dto;
+    const { telegramChatId: _c, telegramMessageId: _m, ...rest } = updated;
+    return this.dto(rest);
+  }
+
+  /** Photo storage keys go out as URLs. */
+  private dto<T extends { photoKeys: string[] }>({ photoKeys, ...t }: T) {
+    return { ...t, photos: this.photoUrls({ photoKeys }) };
   }
 
   private async apply(ticket: TicketRow & { organizationId: string }, status: SupportTicketStatus, who: string) {
@@ -155,7 +191,7 @@ export class SupportService {
       const org = await this.db.organization.findUniqueOrThrow({ where: { id: ticket.organizationId }, select: { name: true } });
       if (bot)
         await this.bot
-          .editButtons(bot.secrets.botToken, Number(updated.telegramChatId), updated.telegramMessageId, ticketText(updated, org.name), ticketButtons(updated))
+          .editButtons(bot.secrets.botToken, Number(updated.telegramChatId), updated.telegramMessageId, ticketText(updated, org.name, this.photoUrls(updated)), ticketButtons(updated))
           .catch((e: unknown) => this.logger.warn(`editMessageText failed: ${String(e)}`));
     }
     return updated;

@@ -4,6 +4,7 @@ import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import {
   connectBotSchema,
   supportMessageSchema,
+  supportPhotoIntentSchema,
   supportTicketUpdateSchema,
   supportTicketsQuerySchema,
   type SupportMessage,
@@ -27,6 +28,16 @@ export class SupportFormController {
   @ApiZodBody(supportMessageSchema)
   create(@Param('store') store: string, @Body(new ZodPipe(supportMessageSchema)) body: SupportMessage) {
     return this.support.create(store, body);
+  }
+
+  /** Step 1 of attaching a photo: a signed upload URL plus a ticket to send with the message. */
+  @Post('support/photos')
+  @HttpCode(200)
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiZodBody(supportPhotoIntentSchema)
+  photo(@Param('store') store: string, @Body(new ZodPipe(supportPhotoIntentSchema)) body: z.infer<typeof supportPhotoIntentSchema>) {
+    return this.support.photoIntent(store, body);
   }
 }
 

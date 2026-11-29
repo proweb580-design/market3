@@ -13,6 +13,7 @@ interface Ticket {
   orderNumber: string | null;
   topic: keyof typeof SUPPORT_TOPIC_LABEL;
   message: string;
+  photos: string[];
   status: SupportTicketStatus;
   assignee: string | null;
   createdAt: string;
@@ -61,6 +62,15 @@ export default function SupportPage() {
                       <span className="text-muted-foreground">{dateTime(t.createdAt)}</span>
                     </div>
                     <p className="mt-2 whitespace-pre-wrap">{t.message}</p>
+                    {t.photos.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {t.photos.map((url, i) => (
+                          <a key={url} href={url} target="_blank" rel="noreferrer" className="block size-20 overflow-hidden rounded-md border border-border">
+                            <img src={url} alt={`Фото ${i + 1} от покупателя`} loading="lazy" className="size-full object-cover" />
+                          </a>
+                        ))}
+                      </div>
+                    )}
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                       <span className={t.status === 'RESOLVED' ? 'text-muted-foreground' : 'font-bold'}>
                         {STATUS[t.status]}

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IMAGE_TYPES, MAX_IMAGE_BYTES } from './media.js';
 import { currencyCode } from './money.js';
 import { paginationQuerySchema } from './pagination.js';
 import { PERMISSION_KEYS } from './permissions.js';
@@ -106,6 +107,7 @@ export const auditQuerySchema = paginationQuerySchema.extend({
 // ── Telegram ──
 export const telegramAuthSchema = z.object({ initData: z.string().min(1).max(8192), store: orgSlug }).strict();
 export const telegramRefreshSchema = z.object({ refreshToken: z.string().min(20).max(200) }).strict();
+export const SUPPORT_MAX_PHOTOS = 3;
 /** Storefront "Поддержка" form; delivered to the store team in Telegram. */
 export const supportMessageSchema = z
   .object({
@@ -114,9 +116,15 @@ export const supportMessageSchema = z
     orderNumber: z.string().trim().max(20).optional(),
     topic: z.enum(['order', 'delivery', 'returns', 'product', 'other']),
     message: z.string().trim().min(10).max(2000),
+    /** Upload tickets of photos the buyer attached (a damaged item, a wrong label…), from `POST …/support/photos`. */
+    photos: z.array(z.string().min(20).max(2000)).max(SUPPORT_MAX_PHOTOS).default([]),
   })
   .strict();
 export type SupportMessage = z.infer<typeof supportMessageSchema>;
+/** A buyer's photo for a support message: images only, same size cap as catalogue images. */
+export const supportPhotoIntentSchema = z
+  .object({ mimeType: z.enum(IMAGE_TYPES), sizeBytes: z.number().int().min(1).max(MAX_IMAGE_BYTES) })
+  .strict();
 export const SUPPORT_TOPIC_LABEL: Record<SupportMessage['topic'], string> = {
   order: 'Заказ',
   delivery: 'Доставка',

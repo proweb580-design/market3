@@ -1,6 +1,7 @@
 import { BadGatewayException, ConflictException, Inject, Injectable, NotFoundException, Optional, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { isAudio, maxBytesFor, type UploadIntent } from '@repo/shared';
+import { isAudio, maxBytesFor, type supportPhotoIntentSchema, type UploadIntent } from '@repo/shared';
+import type { z } from 'zod';
 import type { AppRequest, Tenant } from '../../common/principal.js';
 import { ENV, type Env } from '../../config/env.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
@@ -77,14 +78,32 @@ export class MediaService {
     }
   }
 
-  async confirm(req: AppRequest, tenant: Tenant, rawTicket: string) {
+  /** Buyer photo for a support message: public (no plan quota), images only, under the store's `support/` folder. */
+  async supportPhotoIntent(organizationId: string, input: z.infer<typeof supportPhotoIntentSchema>) {
     const storage = this.requireStorage();
-    const organizationId = tenant.organizationId;
+    const key = `${organizationId}/support/${randomUUID()}.${EXT[input.mimeType]}`;
+    try {
+      await storage.ensureBucket();
+      const { token } = await storage.createUpload(key);
+      const uploadUrl = `${this.env.SUPABASE_URL!.replace(/\/+$/, '')}/storage/v1/object/upload/sign/media/${key}?token=${encodeURIComponent(token)}`;
+      return { uploadUrl, ticket: this.seal({ ...input, org: organizationId, key, exp: Date.now() + TICKET_TTL_MS }) };
+    } catch (error) {
+      if (error instanceof StorageError) throw new BadGatewayException('File storage is unavailable, please try again');
+      throw error;
+    }
+  }
+
+  /** Checks a support photo ticket and that its file really arrived; returns the storage key. */
+  async supportPhotoKey(organizationId: string, rawTicket: string) {
+    const storage = this.requireStorage();
     const t = this.open(rawTicket, organizationId);
+    if (!t.key.startsWith(`${organizationId}/support/`)) throw new UnprocessableEntityException('Invalid upload ticket'); // a catalogue ticket
+    await this.checkUploaded(storage, t);
+    return t.key;
+  }
 
-    const existing = await this.db.mediaFile.findUnique({ where: { storageKey: t.key } });
-    if (existing) return this.dto(existing); // confirming twice is harmless
-
+  /** What arrived must be what was agreed; otherwise it is deleted instead of being attached anywhere. */
+  private async checkUploaded(storage: ObjectStorage, t: Ticket) {
     let info;
     try {
       info = await storage.stat(t.key);
@@ -93,11 +112,22 @@ export class MediaService {
       throw error;
     }
     if (!info) throw new UnprocessableEntityException('The file was not uploaded');
-    // What arrived must be what was agreed; otherwise it is deleted instead of being attached to the store.
     if (info.size !== t.sizeBytes || !info.contentType.toLowerCase().startsWith(t.mimeType) || info.size > maxBytesFor(t.mimeType)) {
       await storage.remove(t.key).catch(() => undefined);
       throw new UnprocessableEntityException('The uploaded file does not match what was declared');
     }
+  }
+
+  async confirm(req: AppRequest, tenant: Tenant, rawTicket: string) {
+    const storage = this.requireStorage();
+    const organizationId = tenant.organizationId;
+    const t = this.open(rawTicket, organizationId);
+    if (t.key.startsWith(`${organizationId}/support/`)) throw new UnprocessableEntityException('Invalid upload ticket'); // a buyer's support photo
+
+    const existing = await this.db.mediaFile.findUnique({ where: { storageKey: t.key } });
+    if (existing) return this.dto(existing); // confirming twice is harmless
+
+    await this.checkUploaded(storage, t);
 
     const row = await this.db.$transaction(async (tx) => {
       const created = await tx.mediaFile.create({

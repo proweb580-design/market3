@@ -1281,6 +1281,8 @@ model SupportTicket {
   /// order | delivery | returns | product | other
   topic             String
   message           String
+  /// Storage keys of photos the buyer attached (public bucket, unguessable names).
+  photoKeys         String[]            @default([]) @map("photo_keys")
   status            SupportTicketStatus @default(NEW)
   /// Who took it: a Telegram name or a dashboard user's name.
   assignee          String?

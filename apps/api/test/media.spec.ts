@@ -55,6 +55,28 @@ describe.skipIf(!TEST_DB)('media uploads', () => {
     expect(await t.db.auditLog.count({ where: { action: 'media.uploaded', entityId: media.id } })).toBe(1);
   });
 
+  it('support photos: a buyer uploads without signing in, the ticket keeps only files that really arrived', async () => {
+    const store = (path: string) => t.http().post(`/api/v1/storefront/${org.slug}/support${path}`);
+    const photo = (await store('/photos').send({ mimeType: 'image/jpeg', sizeBytes: 3000 }).expect(200)).body;
+    const key = new URL(photo.uploadUrl).pathname.split('/object/upload/sign/media/')[1]!;
+    expect(key).toMatch(new RegExp(`^${org.id}/support/[0-9a-f-]{36}\\.jpg$`));
+    const msg = { name: 'Ada', email: 'ada@example.com', topic: 'product', message: 'The zip broke on day one', photos: [photo.ticket] };
+
+    await store('').send(msg).expect(422); // not uploaded yet
+    fake.upload(key, 3000, 'image/jpeg');
+    await store('').send(msg).expect(200);
+    const tickets = (await owner.get(`/organizations/${org.id}/support/tickets`).expect(200)).body.items;
+    expect(tickets[0]).toMatchObject({ photos: [`https://proj.supabase.co/storage/v1/object/public/media/${key}`] });
+    expect(tickets[0].photoKeys).toBeUndefined();
+
+    // Tickets don't cross over: a support photo can't become catalogue media, nor a catalogue upload a support photo.
+    await owner.post(`/organizations/${org.id}/media`, { ticket: photo.ticket }).expect(422);
+    const { path, ticket } = (await intent(png()).expect(200)).body;
+    fake.upload(path, 5000, 'image/png');
+    await store('').send({ ...msg, photos: [ticket] }).expect(422);
+    await store('/photos').send({ mimeType: 'audio/mpeg', sizeBytes: 3000 }).expect(400);
+  });
+
   it('confirming twice returns the same record', async () => {
     const { path, ticket } = (await intent(png()).expect(200)).body;
     fake.upload(path, 5000, 'image/png');

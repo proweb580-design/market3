@@ -15,5 +15,6 @@ import { OBJECT_STORAGE, SupabaseObjectStorage } from './object-storage.js';
       useFactory: (env: Env) => (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY ? new SupabaseObjectStorage(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY) : null),
     },
   ],
+  exports: [MediaService],
 })
 export class MediaModule {}

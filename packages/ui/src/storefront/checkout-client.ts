@@ -49,6 +49,20 @@ export async function placeOrder(store: string, input: OrderCheckoutInput, token
 export const sendSupportMessage = (store: string, message: SupportMessage) =>
   call<{ ok: true }>(`${encodeURIComponent(store)}/support`, { method: 'POST', body: JSON.stringify(message) });
 
+/**
+ * Uploads one photo for a support message straight to storage (the API only signs the upload)
+ * and returns the ticket to send with the message.
+ */
+export async function uploadSupportPhoto(store: string, file: Blob): Promise<string> {
+  const { uploadUrl, ticket } = await call<{ uploadUrl: string; ticket: string }>(`${encodeURIComponent(store)}/support/photos`, {
+    method: 'POST',
+    body: JSON.stringify({ mimeType: file.type, sizeBytes: file.size }),
+  });
+  const res = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file }).catch(() => null);
+  if (!res?.ok) throw new CheckoutError('Could not upload the photo. Try again.', res?.status ?? 0);
+  return ticket;
+}
+
 /** Signed-in buyer's wishlist for one store (the server keeps it per account). */
 export const fetchWishlist = (store: string, token: string) =>
   call<{ slugs: string[] }>(`${encodeURIComponent(store)}/wishlist`, { token });
