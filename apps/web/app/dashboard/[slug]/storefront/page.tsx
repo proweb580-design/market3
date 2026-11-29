@@ -172,6 +172,22 @@ function Editor({ initial }: { initial: Doc }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField label="Заголовок" value={sec.hero.title} onChange={(title) => setSec('hero', { title })} />
         </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextField
+            label="Видео на фоне (MP4, необязательно)"
+            hint="Ссылка https://… или файл сайта, например /video/promo.mp4. Видно на компьютере, на телефоне остаются фото."
+            value={sec.hero.video?.src ?? ''}
+            onChange={(src) => setSec('hero', { video: src ? { ...sec.hero.video, src } : undefined })}
+          />
+          {sec.hero.video && (
+            <TextField
+              label="Обложка видео (картинка)"
+              hint="Показывается, пока видео грузится."
+              value={sec.hero.video.poster ?? ''}
+              onChange={(poster) => setSec('hero', { video: { src: sec.hero.video!.src, ...(poster && { poster }) } })}
+            />
+          )}
+        </div>
         <Panels panels={sec.hero.panels} max={5} onChange={(panels) => setSec('hero', { panels: panels.length ? panels : [ART] })} />
       </Block>
 

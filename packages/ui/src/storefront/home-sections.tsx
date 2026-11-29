@@ -25,9 +25,26 @@ export function HeroBanner() {
   const { store, href } = useStore();
   const hero = store.hero!;
   const shop = store.grid?.collection ?? store.collections[0]?.slug;
+
+  // Optional background video, wide screens only: phones keep the photo and never download the file
+  // (preload="none" + play() only from md up). Reduced motion keeps the poster; a broken file falls back to the photos.
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [videoFailed, setVideoFailed] = useState(false);
+  const video = hero.video && !videoFailed ? hero.video : null;
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    const wide = window.matchMedia('(min-width: 768px) and (prefers-reduced-motion: no-preference)');
+    const sync = () => (wide.matches ? void el.play().catch(() => undefined) : el.pause());
+    sync();
+    wide.addEventListener('change', sync);
+    return () => wide.removeEventListener('change', sync);
+  }, [video]);
+
   return (
-    // Sized to the photos (3:4 each — one on phones, three across from md) so they show whole instead of a cropped half.
-    <section className="relative aspect-[3/4] max-h-[100svh] w-full overflow-hidden md:aspect-[9/4]" aria-label={hero.title}>
+    // Sized to the photos (3:4 each — one on phones, three across from md) so they show whole instead of a cropped half;
+    // with a video, 16:9 from md so the whole frame shows.
+    <section className={cn('relative aspect-[3/4] max-h-[100svh] w-full overflow-hidden', video ? 'md:aspect-video' : 'md:aspect-[9/4]')} aria-label={hero.title}>
       <div className="grid h-full grid-cols-1 md:grid-cols-3">
         {hero.panels.map((panel, i) => (
           <PanelView
@@ -39,6 +56,21 @@ export function HeroBanner() {
           />
         ))}
       </div>
+      {video && (
+        // Decorative loop behind the title (no text of its own); the poster covers the photos until it plays.
+        <video
+          ref={videoRef}
+          src={video.src}
+          poster={video.poster}
+          muted
+          loop
+          playsInline
+          preload="none"
+          aria-hidden
+          onError={() => setVideoFailed(true)}
+          className="pointer-events-none absolute inset-0 size-full object-cover max-md:hidden"
+        />
+      )}
       {/* Light scrim keeps the white title readable on bright photos; a short fade melts the bottom edge into the page. */}
       <div className="pointer-events-none absolute inset-0 bg-black/20" />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-b from-transparent to-background" />

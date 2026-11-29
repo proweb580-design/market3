@@ -220,6 +220,8 @@ export async function seedDemoCatalog(db: PrismaClient, organizationId: string) 
         title: 'FW26',
         subtitle: '',
         panels: [shot('hero-1.webp'), shot('hero-2.webp'), shot('hero-3.webp')],
+        // 8 s text-free loop behind the title (apps/web/public/video); phones keep the photos.
+        video: { src: '/video/ashen-hero-loop.mp4', poster: '/video/ashen-hero-loop.jpg' },
       },
       featured: {
         enabled: true,
