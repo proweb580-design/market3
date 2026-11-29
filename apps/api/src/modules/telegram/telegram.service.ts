@@ -80,7 +80,7 @@ export class TelegramService {
    * Fallback delivery for support tickets when no support group is bound: a direct message from the store bot
    * to every active member with a linked Telegram account. Best effort — the ticket is already saved.
    */
-  async notifyTeam(organizationId: string, text: string) {
+  async notifyTeam(organizationId: string, text: string, photoUrls: string[] = []) {
     const members = await this.db.organizationMember.findMany({
       where: { organizationId, status: 'ACTIVE', user: { telegramAccount: { isNot: null } } },
       select: { user: { select: { telegramAccount: { select: { telegramId: true } } } } },
@@ -88,7 +88,13 @@ export class TelegramService {
     if (!members.length) return;
     const token = await this.botTokenFor(organizationId).catch(() => null);
     if (!token) return;
-    const sent = await Promise.allSettled(members.map((m) => this.bot.sendMessage(token, Number(m.user.telegramAccount!.telegramId), text)));
+    const sent = await Promise.allSettled(
+      members.map(async (m) => {
+        const chatId = Number(m.user.telegramAccount!.telegramId);
+        await this.bot.sendMessage(token, chatId, text);
+        await this.bot.sendPhotos(token, chatId, photoUrls);
+      }),
+    );
     // A member who never opened the bot can't be messaged.
     const failed = sent.filter((r) => r.status === 'rejected').length;
     if (failed) this.logger.warn(`Team notification: ${failed}/${members.length} deliveries failed`);

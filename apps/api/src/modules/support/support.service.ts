@@ -65,15 +65,15 @@ const STATUS_LINE: Record<SupportTicketStatus, (who: string | null) => string> =
   RESOLVED: (who) => `✅ Решено${who ? ` — ${who}` : ''}`,
 };
 
-/** Plain text (no parse_mode): buyer input can't inject markup into the team chat. Photo links are ours (storage URLs). */
-export function ticketText(t: TicketRow, storeName: string, photoUrls: string[] = []) {
+/** Plain text (no parse_mode): buyer input can't inject markup or links into the team chat. Photos follow as images. */
+export function ticketText(t: TicketRow, storeName: string) {
   return [
     `Обращение · ${SUPPORT_TOPIC_LABEL[t.topic as SupportMessage['topic']] ?? t.topic} · ${storeName}`,
     `От: ${t.name} <${t.email}>`,
     ...(t.orderNumber ? [`Заказ: ${t.orderNumber}`] : []),
     '',
     t.message,
-    ...(photoUrls.length ? ['', ...photoUrls.map((url, i) => `📷 Фото ${i + 1}: ${url}`)] : []),
+    ...(t.photoKeys.length ? ['', `📷 Фото: ${t.photoKeys.length} (ниже)`] : []),
     '',
     `Статус: ${STATUS_LINE[t.status](t.assignee)}`,
   ].join('\n');
@@ -136,12 +136,13 @@ export class SupportService {
 
     try {
       const bot = await this.boundBot(org.id);
-      const text = ticketText(ticket, org.name, this.photoUrls(ticket));
+      const text = ticketText(ticket, org.name);
       if (bot) {
         const messageId = await this.bot.sendButtons(bot.secrets.botToken, bot.config.chatId!, text, ticketButtons(ticket));
         await this.db.supportTicket.update({ where: { id: ticket.id }, data: { telegramChatId: BigInt(bot.config.chatId!), telegramMessageId: messageId } });
+        await this.bot.sendPhotos(bot.secrets.botToken, bot.config.chatId!, this.photoUrls(ticket), messageId);
       } else {
-        await this.telegram.notifyTeam(org.id, text);
+        await this.telegram.notifyTeam(org.id, text, this.photoUrls(ticket));
       }
     } catch (e) {
       this.logger.warn(`Ticket ${ticket.id}: Telegram delivery failed: ${String(e)}`);
@@ -191,7 +192,7 @@ export class SupportService {
       const org = await this.db.organization.findUniqueOrThrow({ where: { id: ticket.organizationId }, select: { name: true } });
       if (bot)
         await this.bot
-          .editButtons(bot.secrets.botToken, Number(updated.telegramChatId), updated.telegramMessageId, ticketText(updated, org.name, this.photoUrls(updated)), ticketButtons(updated))
+          .editButtons(bot.secrets.botToken, Number(updated.telegramChatId), updated.telegramMessageId, ticketText(updated, org.name), ticketButtons(updated))
           .catch((e: unknown) => this.logger.warn(`editMessageText failed: ${String(e)}`));
     }
     return updated;

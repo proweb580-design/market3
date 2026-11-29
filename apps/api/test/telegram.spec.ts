@@ -66,6 +66,7 @@ describe.skipIf(!TEST_DB)('Telegram Mini App sign-in, sessions, linking and bran
     sendPhoto: vi.fn<BotApi['sendPhoto']>(async () => undefined),
     describeBot: vi.fn<BotApi['describeBot']>(async () => undefined),
     sendButtons: vi.fn<BotApi['sendButtons']>(async () => 777),
+    sendPhotos: vi.fn<BotApi['sendPhotos']>(async () => undefined),
     editButtons: vi.fn<BotApi['editButtons']>(async () => undefined),
     answerCallback: vi.fn<BotApi['answerCallback']>(async () => undefined),
   };

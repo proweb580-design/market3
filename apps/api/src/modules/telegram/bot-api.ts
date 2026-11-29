@@ -12,6 +12,8 @@ export interface BotApi {
   sendMessage(token: string, chatId: number, text: string, button?: { text: string; webAppUrl: string }): Promise<void>;
   /** A photo (by HTTPS URL) with an HTML caption and rows of Mini App buttons. */
   sendPhoto(token: string, chatId: number, photoUrl: string, caption: string, rows: WebAppButton[][]): Promise<void>;
+  /** Photos by HTTPS URL: one as a photo, several as an album; optionally as a reply to `replyTo`. */
+  sendPhotos(token: string, chatId: number, photoUrls: string[], replyTo?: number): Promise<void>;
   /** What an empty chat shows before /start, the bot's profile line, and its command menu. */
   describeBot(token: string, info: { shortDescription: string; description: string; commands: { command: string; description: string }[] }): Promise<void>;
   /** A message with one row of callback buttons; returns its message_id. */
@@ -81,6 +83,13 @@ export class HttpBotApi implements BotApi {
       parse_mode: 'HTML',
       reply_markup: { inline_keyboard: rows.map((r) => r.map((b) => ({ text: b.text, web_app: { url: b.webAppUrl } }))) },
     });
+  }
+
+  async sendPhotos(token: string, chatId: number, photoUrls: string[], replyTo?: number) {
+    if (!photoUrls.length) return;
+    const reply = replyTo ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } } : {};
+    if (photoUrls.length === 1) await this.call(token, 'sendPhoto', { chat_id: chatId, photo: photoUrls[0], ...reply });
+    else await this.call(token, 'sendMediaGroup', { chat_id: chatId, media: photoUrls.slice(0, 10).map((url) => ({ type: 'photo', media: url })), ...reply });
   }
 
   async describeBot(token: string, info: { shortDescription: string; description: string; commands: { command: string; description: string }[] }) {
