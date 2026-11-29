@@ -106,8 +106,9 @@ export function FeaturedCarousel() {
       onBlur={() => setPaused(false)}
     >
       <SectionHeading title={featured.title} eyebrow={featured.subtitle} />
+      {/* No `reveal` here: Chrome leaves trails of the slides (blurred, transitioning) inside a scroll-driven animation. */}
       <div
-        className="reveal relative mx-auto h-[min(62vw,520px)] cursor-grab touch-pan-y select-none active:cursor-grabbing max-md:h-[78vw]"
+        className="relative mx-auto h-[min(62vw,520px)] cursor-grab touch-pan-y select-none active:cursor-grabbing max-md:h-[78vw]"
         // Pointer events cover mouse drag and touch swipe alike.
         onPointerDown={(e) => {
           touchX.current = e.clientX;
