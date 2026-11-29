@@ -23,17 +23,17 @@ type Fields = { email: string; phone: string; name: string; line1: string; city:
 const EMPTY: Fields = { email: '', phone: '', name: '', line1: '', city: '', postalCode: '' };
 // shortcut: delivery is Tashkent-only (pickup points are Tashkent post offices); make it a store setting when brands ship elsewhere.
 const COUNTRY = 'UZ';
-type Field = { key: keyof Fields; label: string; autoComplete: string; type?: string };
+type Field = { key: keyof Fields; label: string; autoComplete: string; type?: string; placeholder: string; wide?: boolean };
 
 const RECIPIENT: Field[] = [
-  { key: 'name', label: 'Имя и фамилия', autoComplete: 'name' },
-  { key: 'email', label: 'Эл. почта', autoComplete: 'email', type: 'email' },
-  { key: 'phone', label: 'Телефон', autoComplete: 'tel', type: 'tel' },
+  { key: 'name', label: 'Имя и фамилия', autoComplete: 'name', placeholder: 'Алишер Каримов', wide: true },
+  { key: 'email', label: 'Эл. почта', autoComplete: 'email', type: 'email', placeholder: 'name@example.com' },
+  { key: 'phone', label: 'Телефон', autoComplete: 'tel', type: 'tel', placeholder: '+998 90 123 45 67' },
 ];
 const ADDRESS: Field[] = [
-  { key: 'city', label: 'Город', autoComplete: 'address-level2' },
-  { key: 'line1', label: 'Улица, дом, квартира', autoComplete: 'address-line1' },
-  { key: 'postalCode', label: 'Индекс', autoComplete: 'postal-code' },
+  { key: 'city', label: 'Город', autoComplete: 'address-level2', placeholder: 'Ташкент' },
+  { key: 'line1', label: 'Улица, дом, квартира', autoComplete: 'address-line1', placeholder: 'ул. Амира Темура, 15, кв. 42' },
+  { key: 'postalCode', label: 'Индекс', autoComplete: 'postal-code', placeholder: '100000' },
 ];
 
 function Panel({ title, action, children, className }: { title?: string; action?: ReactNode; children: ReactNode; className?: string }) {
@@ -147,7 +147,7 @@ export function CheckoutView() {
 
   const inputs = (fields: Field[]) =>
     fields.map((f) => (
-      <div key={f.key} className="flex flex-col gap-1.5">
+      <div key={f.key} className={cn('flex flex-col gap-1.5', f.wide && 'sm:col-span-2')}>
         <Label htmlFor={`co-${f.key}`} className="text-xs text-muted-foreground">
           {f.label}
         </Label>
@@ -156,8 +156,9 @@ export function CheckoutView() {
           type={f.type ?? 'text'}
           value={form[f.key]}
           autoComplete={f.autoComplete}
+          placeholder={f.placeholder}
           aria-invalid={invalid[f.key]}
-          className="h-11 rounded-xl bg-background"
+          className="h-11 rounded-xl bg-background placeholder:text-muted-foreground/60"
           onChange={(e) => {
             setForm({ ...form, [f.key]: e.target.value });
             if (invalid[f.key]) setInvalid({ ...invalid, [f.key]: undefined });

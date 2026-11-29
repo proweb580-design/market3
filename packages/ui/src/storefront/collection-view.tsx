@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { ChevronDown, Grid2x2, Grid3x3, SlidersHorizontal } from 'lucide-react';
+import { Check, ChevronDown, Grid2x2, Grid3x3, SlidersHorizontal } from 'lucide-react';
+import { DropdownMenu } from 'radix-ui';
 import { cn } from '../lib/utils';
 import { Switch } from '../components/ui/switch';
 import { ProductCard } from './product-card';
@@ -60,21 +61,36 @@ export function CollectionView({ title, products }: { title: string; products: S
         </div>
 
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-          <label className="label-xs relative flex items-center gap-1">
-            <span className="text-muted-foreground">Сортировка</span>
-            <select
-              value={sort}
-              onChange={(e) => setSort(e.target.value as SortKey)}
-              className="label-xs cursor-pointer appearance-none bg-transparent pr-4 font-bold outline-none"
-            >
-              {Object.entries(SORTS).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-0 size-3" />
-          </label>
+          {/* Own menu instead of a native <select>: the OS list ignores the theme (unreadable in dark mode). */}
+          <DropdownMenu.Root modal={false}>
+            <DropdownMenu.Trigger className="label-xs group flex items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <span className="text-muted-foreground">Сортировка</span>
+              <span className="font-bold">{SORTS[sort]}</span>
+              <ChevronDown className="size-3 transition-transform group-data-[state=open]:rotate-180" />
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                align="end"
+                sideOffset={8}
+                className="z-50 min-w-48 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg animate-in fade-in zoom-in-95"
+              >
+                <DropdownMenu.RadioGroup value={sort} onValueChange={(v) => setSort(v as SortKey)}>
+                  {Object.entries(SORTS).map(([k, v]) => (
+                    <DropdownMenu.RadioItem
+                      key={k}
+                      value={k}
+                      className="label-xs flex cursor-pointer items-center justify-between gap-4 rounded-lg px-3 py-2.5 outline-none data-[highlighted]:bg-secondary data-[state=checked]:font-bold"
+                    >
+                      {v}
+                      <DropdownMenu.ItemIndicator>
+                        <Check className="size-3.5" />
+                      </DropdownMenu.ItemIndicator>
+                    </DropdownMenu.RadioItem>
+                  ))}
+                </DropdownMenu.RadioGroup>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
           <label className="label-xs flex items-center gap-2">
             В наличии
             <Switch checked={inStock} onCheckedChange={setInStock} aria-label="Только в наличии" />
