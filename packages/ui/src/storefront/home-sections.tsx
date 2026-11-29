@@ -234,7 +234,7 @@ function FlipCard({ value, label }: { value: number | null; label: string }) {
 
   return (
     <div className="flex flex-col items-center">
-      <div className="relative h-[4.75rem] w-16 text-[2.25rem] text-white [perspective:480px] sm:h-24 sm:w-20 sm:text-[2.75rem] lg:h-36 lg:w-32 lg:text-[4.25rem]">
+      <div className="relative h-[4.75rem] w-16 text-[2.25rem] text-white [perspective:480px] sm:h-24 sm:w-20 sm:text-[2.75rem] lg:h-28 lg:w-24 lg:text-[3.25rem]">
         <span className="absolute inset-0 rounded-lg shadow-[0_14px_30px_-12px_rgba(0,0,0,0.8)]" />
         <FlipHalf half="top" text={text} />
         <FlipHalf half="bottom" text={prev} />
@@ -278,7 +278,7 @@ export function DropCountdown() {
         <div className="absolute inset-0 flex flex-col items-center justify-center px-4 text-center text-white sm:px-6">
           <p className="label-xs opacity-80">{drop.eyebrow}</p>
           <h2 className="title-xl mt-2 max-w-[14ch] text-4xl sm:text-6xl">{drop.title}</h2>
-          <div className="mt-6 flex items-start gap-2 sm:gap-3 lg:mt-8 lg:gap-4" role="timer" aria-live="off">
+          <div className="mt-6 flex items-start gap-2 sm:gap-3 lg:mt-8" role="timer" aria-live="off">
             {parts.map(([label, value]) => (
               <FlipCard key={label} value={value} label={label} />
             ))}
