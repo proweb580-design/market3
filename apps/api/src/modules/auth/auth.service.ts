@@ -1,15 +1,18 @@
-import { ConflictException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import type { ApiKeyInfo, AuthUser } from '../../common/principal.js';
 import { safeEqualHex, sha256 } from '../../common/crypto.js';
-import type { SupabaseClaims } from './token-verifier.js';
+import { TOKEN_VERIFIER, type SupabaseClaims, type TokenVerifier } from './token-verifier.js';
 
 const SEEN_EVERY_MS = 5 * 60_000;
 const USER_SELECT = { id: true, email: true, status: true, lastSeenAt: true } as const;
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly db: PrismaService) {}
+  constructor(
+    private readonly db: PrismaService,
+    @Inject(TOKEN_VERIFIER) private readonly verifier: TokenVerifier,
+  ) {}
 
   /**
    * Maps verified Supabase claims onto a platform user.
@@ -20,7 +23,8 @@ export class AuthService {
     let user = await this.db.user.findUnique({ where: { supabaseId: claims.sub }, select: USER_SELECT });
 
     if (!user) {
-      const email = claims.emailVerified ? claims.email : null; // unverified emails are never stored or linked
+      const verified = claims.email && claims.emailVerified && ((await this.verifier.emailConfirmed?.(claims.sub)) ?? true);
+      const email = verified ? claims.email : null; // unverified emails are never stored or linked
       try {
         const existing = email ? await this.db.user.findUnique({ where: { email }, select: { id: true, supabaseId: true } }) : null;
         if (existing?.supabaseId) throw new ConflictException('This email belongs to another account');

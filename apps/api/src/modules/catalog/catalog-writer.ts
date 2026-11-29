@@ -83,13 +83,14 @@ export async function writeProduct(tx: Tx, organizationId: string, input: Produc
       sku: v.sku ?? null,
       priceMinor: BigInt(v.priceMinor),
       compareAtPriceMinor: v.compareAtPriceMinor == null ? null : BigInt(v.compareAtPriceMinor),
-      stock: v.stock,
+      // An unchanged stock field must not overwrite units sold since the editor loaded the product.
+      ...(v.id && v.stockBefore === v.stock ? {} : { stock: v.stock }),
       isActive: v.isActive,
       position,
       optionValues: { create: Object.entries(v.options).map(([name, value]) => ({ optionValueId: valueId.get(`${name}\u0000${value}`)! })) },
     };
     if (v.id) await tx.productVariant.update({ where: { id: v.id }, data: fields });
-    else await tx.productVariant.create({ data: { ...fields, organizationId, productId: id } });
+    else await tx.productVariant.create({ data: { ...fields, stock: v.stock, organizationId, productId: id } });
   }
 
   if (input.mediaIds.length) {

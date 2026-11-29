@@ -8,6 +8,8 @@ export interface CartLine {
   productSlug: string;
   size: string;
   color: string;
+  /** Absent for products without a Fabric option (and in carts saved before fabric was tracked). */
+  fabric?: string;
   quantity: number;
 }
 
@@ -28,11 +30,16 @@ export interface StoreHost {
   openLink: (url: string) => void;
 }
 
-/** The purchasable variant of a product for a chosen size and colour (null if that combination isn't sold). */
-export function variantFor(product: StoreProduct, size: string, color: string) {
+/** The purchasable variant of a product for a chosen size, colour and fabric (null if that combination isn't sold). */
+export function variantFor(product: StoreProduct, size: string, color: string, fabric?: string) {
   const fallbackColor = product.colors[0]?.name;
-  return product.variants.find((v) => (v.size ?? 'One size') === size && (v.color ?? fallbackColor) === color) ?? null;
+  const wantFabric = fabric ?? product.fabrics[0] ?? null;
+  return product.variants.find((v) => (v.size ?? 'One size') === size && (v.color ?? fallbackColor) === color && v.fabric === wantFabric) ?? null;
 }
+
+/** Whether that exact size/colour/fabric combination can be bought right now. */
+export const inStockFor = (product: StoreProduct, size: string, color: string, fabric?: string) =>
+  variantFor(product, size, color, fabric)?.inStock ?? false;
 
 interface StoreContextValue {
   store: StoreConfig;
@@ -68,7 +75,7 @@ const OverlayContext = createContext<Overlay>(null);
 const PrimaryActionContext = createContext<PrimaryAction | null>(null);
 
 const sameLine = (a: CartLine, b: CartLine) =>
-  a.productSlug === b.productSlug && a.size === b.size && a.color === b.color;
+  a.productSlug === b.productSlug && a.size === b.size && a.color === b.color && a.fabric === b.fabric;
 
 /**
  * Client state for one storefront. The cart is kept in this browser (localStorage, per store) as variant choices only:
@@ -106,7 +113,7 @@ export function StoreProvider({
       const saved = JSON.parse(localStorage.getItem(storageKey) ?? '[]') as CartLine[];
       const valid = saved.filter((l) => {
         const p = bySlug.get(l.productSlug);
-        return p && variantFor(p, l.size, l.color) && Number.isInteger(l.quantity) && l.quantity > 0;
+        return p && variantFor(p, l.size, l.color, l.fabric) && Number.isInteger(l.quantity) && l.quantity > 0;
       });
       if (valid.length) setCart(valid.map((l) => ({ ...l, quantity: Math.min(l.quantity, 10) })));
     } catch {

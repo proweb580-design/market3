@@ -19,13 +19,16 @@ import { useStore, variantFor } from './store-context';
 // The map (Leaflet + its CSS) loads only when the buyer opens the pickup picker.
 const PickupPicker = dynamic(() => import('./pickup-map').then((m) => m.PickupPicker), { ssr: false });
 
-type Fields = { email: string; name: string; line1: string; city: string; postalCode: string };
-const EMPTY: Fields = { email: '', name: '', line1: '', city: '', postalCode: '' };
+type Fields = { email: string; phone: string; name: string; line1: string; city: string; postalCode: string };
+const EMPTY: Fields = { email: '', phone: '', name: '', line1: '', city: '', postalCode: '' };
+// shortcut: delivery is Tashkent-only (pickup points are Tashkent post offices); make it a store setting when brands ship elsewhere.
+const COUNTRY = 'UZ';
 type Field = { key: keyof Fields; label: string; autoComplete: string; type?: string };
 
 const RECIPIENT: Field[] = [
   { key: 'name', label: 'Имя и фамилия', autoComplete: 'name' },
   { key: 'email', label: 'Эл. почта', autoComplete: 'email', type: 'email' },
+  { key: 'phone', label: 'Телефон', autoComplete: 'tel', type: 'tel' },
 ];
 const ADDRESS: Field[] = [
   { key: 'city', label: 'Город', autoComplete: 'address-level2' },
@@ -68,7 +71,7 @@ export function CheckoutView() {
 
   const rows = cart.flatMap((line) => {
     const product = productBySlug(line.productSlug);
-    const v = product && variantFor(product, line.size, line.color);
+    const v = product && variantFor(product, line.size, line.color, line.fabric);
     return product && v ? [{ line, product, variantId: v.id }] : [];
   });
   const lines = rows.map((r) => ({ variantId: r.variantId, quantity: r.line.quantity }));
@@ -100,6 +103,8 @@ export function CheckoutView() {
       lines,
       channel: variant === 'miniapp' ? 'telegram' : 'web',
       email: form.email,
+      // Required here (courier and pickup need it); an empty value fails the schema and marks the field.
+      phone: form.phone.trim(),
       shippingAddress:
         mode === 'pickup'
           ? // Pickup goes in the ordinary address fields, so the order and admin screens need no changes.
@@ -108,9 +113,9 @@ export function CheckoutView() {
               line1: point ? `Пункт выдачи: ${point.name}${point.address ? `, ${point.address}` : ''}` : '-',
               city: PICKUP_CITY,
               postalCode: point?.index ?? '-',
-              country: 'UZ',
+              country: COUNTRY,
             }
-          : { name: form.name, line1: form.line1, city: form.city, postalCode: form.postalCode, country: 'RU' },
+          : { name: form.name, line1: form.line1, city: form.city, postalCode: form.postalCode, country: COUNTRY },
     });
     if (!parsed.success || missing) {
       if (parsed.success) return setInvalid({});
@@ -280,7 +285,7 @@ export function CheckoutView() {
                 const color = product.colors.find((c) => c.name === line.color) ?? product.colors[0]!;
                 const q = quoted(variantId);
                 return (
-                  <li key={`${line.productSlug}-${line.size}-${line.color}`} className="flex gap-4 py-4 first:pt-0 last:pb-0">
+                  <li key={`${line.productSlug}-${line.size}-${line.color}-${line.fabric ?? ''}`} className="flex gap-4 py-4 first:pt-0 last:pb-0">
                     <Link href={href(`/products/${product.slug}`)} className="w-20 shrink-0 rounded-xl bg-background p-1 sm:w-24">
                       <ProductImage media={product.media[0]!} tone={color.hex} />
                     </Link>
@@ -289,7 +294,7 @@ export function CheckoutView() {
                         <div className="min-w-0">
                           <p className="text-sm font-medium">{product.title}</p>
                           <p className="mt-0.5 text-xs text-muted-foreground">
-                            {line.size} · {line.color}
+                            {[line.size, line.color, line.fabric].filter(Boolean).join(' · ')}
                           </p>
                         </div>
                         <p className="text-sm font-bold tabular-nums">

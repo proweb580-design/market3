@@ -48,7 +48,7 @@ export interface StoreProduct {
   colors: ProductColor[];
   sizes: { label: string; inStock: boolean }[];
   /** What can be bought: one entry per active variant. `null` = the product has no such option. */
-  variants: { id: string; size: string | null; color: string | null }[];
+  variants: { id: string; size: string | null; color: string | null; fabric: string | null; inStock: boolean }[];
   fabrics: string[];
   media: Media[];
   description: string[];
@@ -163,6 +163,8 @@ const variantSchema = z
     priceMinor: money,
     compareAtPriceMinor: money.nullable().optional(),
     stock: z.number().int().min(0).max(1_000_000),
+    /** Stock the editor loaded. If `stock` still equals it, the live stock is kept, so sales made while editing aren't undone. */
+    stockBefore: z.number().int().min(0).max(1_000_000).optional(),
     isActive: z.boolean().default(true),
   })
   .strict();

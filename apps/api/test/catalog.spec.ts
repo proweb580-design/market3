@@ -66,7 +66,10 @@ describe('catalog view mapping (unit)', () => {
     );
     expect(p.price).toEqual({ amountMinor: 800, currency: 'EUR' });
     expect(p.sizes).toEqual([{ label: 'S', inStock: false }, { label: 'M', inStock: true }]);
-    expect(p.variants).toEqual([{ id: 'v2', size: 'S', color: null }, { id: 'v3', size: 'M', color: null }]);
+    expect(p.variants).toEqual([
+      { id: 'v2', size: 'S', color: null, fabric: null, inStock: false },
+      { id: 'v3', size: 'M', color: null, fabric: null, inStock: true },
+    ]);
     expect(p.colors).toEqual([{ name: 'Default', hex: '#9a9a9a' }]);
     expect(p.description).toEqual(['One', 'two']);
     expect(p.gender).toBe('man');
@@ -138,6 +141,22 @@ describe.skipIf(!TEST_DB)('catalog and storefront', () => {
       expect(res.body.variants.map((v: { id: string }) => v.id)).toContain(keep.id);
       expect(res.body.variants.map((v: { options: object }) => v.options)).toEqual([{ Size: 'M' }, { Size: 'L' }]);
       expect(await t.db.productVariant.count({ where: { id: created.variants[0].id } })).toBe(0);
+    });
+
+    it('PUT keeps live stock when the editor left it unchanged, and sets it when changed', async () => {
+      const created = (await owner.post(`/organizations/${org.id}/products`, product('stock-race')).expect(201)).body;
+      const [a, b] = created.variants;
+      await t.db.productVariant.update({ where: { id: a.id }, data: { stock: 1 } }); // a sale while the editor was open
+      const strip = ({ id, options, sku, priceMinor, isActive }: typeof a) => ({ id, options, sku, priceMinor, isActive });
+      const next = product('stock-race', {
+        variants: [
+          { ...strip(a), stock: a.stock, stockBefore: a.stock },
+          { ...strip(b), stock: 7, stockBefore: b.stock },
+        ],
+      });
+      await owner.put(`/organizations/${org.id}/products/${created.id}`, next).expect(200);
+      expect((await t.db.productVariant.findUniqueOrThrow({ where: { id: a.id } })).stock).toBe(1);
+      expect((await t.db.productVariant.findUniqueOrThrow({ where: { id: b.id } })).stock).toBe(7);
     });
 
     it('rejects duplicate slugs (409) and bad documents (400)', async () => {

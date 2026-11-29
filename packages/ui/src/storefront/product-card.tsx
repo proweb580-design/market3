@@ -8,7 +8,7 @@ import { formatMoney } from '../lib/format';
 import { ProductImage } from './media';
 import { NavBlock } from './nav-block';
 import { Swatches } from './primitives';
-import { useStore } from './store-context';
+import { inStockFor, useStore } from './store-context';
 import type { StoreProduct } from './types';
 
 /** Reference §3.1: cut-out on page background, in-card image arrows, wishlist, swatches and quick-add sizes. */
@@ -72,7 +72,7 @@ export function ProductCard({ product, className, quickAdd = true }: { product: 
                 <button
                   key={s.label}
                   type="button"
-                  disabled={!s.inStock}
+                  disabled={!inStockFor(product, s.label, color.name)}
                   onClick={() => {
                     addToCart({ productSlug: product.slug, size: s.label, color: color.name, quantity: 1 });
                   }}

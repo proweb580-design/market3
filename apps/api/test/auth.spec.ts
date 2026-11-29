@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { TOKEN_VERIFIER, type TokenVerifier } from '../src/modules/auth/token-verifier.js';
 import { createTestApp, TEST_DB, type TestCtx } from './helpers.js';
 
 describe.skipIf(!TEST_DB)('authentication, sessions and account lifecycle', () => {
@@ -43,6 +44,20 @@ describe.skipIf(!TEST_DB)('authentication, sessions and account lifecycle', () =
       const token = await t.sign({ email, emailVerified: true });
       const res = await t.http().get('/api/v1/auth/me').set('Authorization', `Bearer ${token}`).expect(200);
       expect(res.body.id).toBe(seeded.id);
+    });
+
+    it('does not link by email when the identity provider says it is unconfirmed, whatever the token claims', async () => {
+      const email = `forged-${randomUUID().slice(0, 8)}@example.com`;
+      await t.db.user.create({ data: { email } });
+      const verifier = t.app.get<TokenVerifier>(TOKEN_VERIFIER);
+      verifier.emailConfirmed = async () => false;
+      try {
+        const token = await t.sign({ email, emailVerified: true }); // user_metadata.email_verified is user-editable
+        const res = await t.http().get('/api/v1/auth/me').set('Authorization', `Bearer ${token}`).expect(200);
+        expect(res.body.email).toBeNull();
+      } finally {
+        delete verifier.emailConfirmed;
+      }
     });
 
     it('refuses an email that already belongs to a different linked account (409)', async () => {

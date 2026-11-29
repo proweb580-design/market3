@@ -40,6 +40,8 @@ interface VariantDraft {
   price: string;
   compare: string;
   stock: string;
+  /** Stock as loaded: the server keeps the live value while the field is left untouched. */
+  stockBefore?: number;
   isActive: boolean;
 }
 
@@ -94,7 +96,7 @@ export function ProductForm({ product }: { product: ProductDto | null }) {
   );
   const [variants, setVariants] = useState<VariantDraft[]>(
     product
-      ? product.variants.map((v) => ({ id: v.id, options: v.options, sku: v.sku ?? '', price: fromMinor(v.priceMinor), compare: fromMinor(v.compareAtPriceMinor), stock: String(v.stock), isActive: v.isActive }))
+      ? product.variants.map((v) => ({ id: v.id, options: v.options, sku: v.sku ?? '', price: fromMinor(v.priceMinor), compare: fromMinor(v.compareAtPriceMinor), stock: String(v.stock), stockBefore: v.stock, isActive: v.isActive }))
       : rebuildVariants([{ name: 'Размер', valuesText: 'S\nM\nL' }], [{ options: {}, sku: '', price: '', compare: '', stock: '0', isActive: true }]),
   );
   const [busy, setBusy] = useState(false);
@@ -116,7 +118,7 @@ export function ProductForm({ product }: { product: ProductDto | null }) {
       if (priceMinor === null) return setError(`Вариант ${i + 1}: укажите цену, например 49.90`);
       if (v.compare.trim() && compare === null) return setError(`Вариант ${i + 1}: старая цена указана неверно`);
       if (!Number.isInteger(stock) || stock < 0) return setError(`Вариант ${i + 1}: количество должно быть целым числом`);
-      rows.push({ ...(v.id ? { id: v.id } : {}), options: v.options, sku: v.sku.trim() || null, priceMinor, compareAtPriceMinor: compare, stock, isActive: v.isActive });
+      rows.push({ ...(v.id ? { id: v.id } : {}), options: v.options, sku: v.sku.trim() || null, priceMinor, compareAtPriceMinor: compare, stock, ...(v.id && v.stockBefore !== undefined && { stockBefore: v.stockBefore }), isActive: v.isActive });
     }
     const parsed = productInputSchema.safeParse({
       slug,

@@ -76,11 +76,10 @@ export function toStoreProduct(p: ProductRow, currency: string, collections: str
     // A product without a Color option still gets one neutral swatch, so the page always has a colour to show.
     colors: color?.values.map((v) => ({ name: v.value, hex: v.swatchHex ?? '#888888' })) ?? [{ name: 'Default', hex: '#9a9a9a' }],
     sizes: size ? size.values.map((v) => ({ label: v.value, inStock: inStock(v.id) })) : [{ label: 'One size', inStock: inStock() }],
-    variants: active.map((v) => ({
-      id: v.id,
-      size: size ? (size.values.find((x) => v.optionValues.some((l) => l.optionValueId === x.id))?.value ?? null) : null,
-      color: color ? (color.values.find((x) => v.optionValues.some((l) => l.optionValueId === x.id))?.value ?? null) : null,
-    })),
+    variants: active.map((v) => {
+      const valueOf = (o?: ProductRow['options'][number]) => o?.values.find((x) => v.optionValues.some((l) => l.optionValueId === x.id))?.value ?? null;
+      return { id: v.id, size: valueOf(size), color: valueOf(color), fabric: valueOf(fabric), inStock: v.stock > 0 };
+    }),
     fabrics: fabric?.values.map((v) => v.value) ?? [],
     media: p.media.map((m) => toMedia(m.mediaFile, url)),
     description: p.description

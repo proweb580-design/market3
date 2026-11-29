@@ -1,4 +1,5 @@
 import { createRemoteJWKSet, decodeProtectedHeader, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
+import { ServiceUnavailableException } from '@nestjs/common';
 import type { Env } from '../../config/env.js';
 
 export const TOKEN_VERIFIER = Symbol('TOKEN_VERIFIER');
@@ -14,6 +15,11 @@ export interface SupabaseClaims {
 
 export interface TokenVerifier {
   verify(token: string): Promise<SupabaseClaims>;
+  /**
+   * Asks the identity provider itself whether the user's email is confirmed: `user_metadata` in the token is
+   * user-editable, so it cannot be trusted before an email is linked to an existing account. Absent = trust the token.
+   */
+  emailConfirmed?(sub: string): Promise<boolean>;
 }
 
 export interface JwtVerifierOptions {
@@ -69,10 +75,25 @@ export function createSupabaseVerifier(env: Env): TokenVerifier {
     return { verify: () => Promise.reject(new TokenError('SUPABASE_URL is not configured')) };
   }
   const base = env.SUPABASE_URL.replace(/\/+$/, '');
-  return new JwtVerifier({
+  const jwt = new JwtVerifier({
     issuer: `${base}/auth/v1`,
     audience: env.SUPABASE_JWT_AUDIENCE,
     jwks: createRemoteJWKSet(new URL(`${base}/auth/v1/.well-known/jwks.json`), { cooldownDuration: 30_000 }),
     hsSecret: env.SUPABASE_JWT_SECRET,
   });
+  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  // shortcut: without the service key we can only trust the token's claim; set the key in production.
+  if (!key) return jwt;
+  return {
+    verify: (token) => jwt.verify(token),
+    async emailConfirmed(sub) {
+      const res = await fetch(`${base}/auth/v1/admin/users/${encodeURIComponent(sub)}`, {
+        headers: { apikey: key, Authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(10_000),
+      }).catch(() => null);
+      // Fail closed but retryable: a user created now without an email would never be linked later.
+      if (!res?.ok) throw new ServiceUnavailableException('Sign-in service is unavailable, try again');
+      return Boolean(((await res.json()) as { email_confirmed_at?: string | null }).email_confirmed_at);
+    },
+  };
 }

@@ -11,7 +11,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '..
 import { ProductImage } from './media';
 import { OptionChip, PaymentBadges, QuantityStepper, Swatches, TrustBar } from './primitives';
 import { ProductCard } from './product-card';
-import { useStore } from './store-context';
+import { inStockFor, useStore } from './store-context';
 import type { StoreProduct } from './types';
 
 // Size dialogs (form library + schema) load on first use, not with every product page.
@@ -64,10 +64,11 @@ export function ProductView({
   related: StoreProduct[];
 }) {
   const { store, href, addToCart, wishlist, toggleWishlist, setPrimaryAction, nativePrimary } = useStore();
-  const firstInStock = product.sizes.find((s) => s.inStock)?.label;
-  const [size, setSize] = useState<string | undefined>(firstInStock);
   const [color, setColor] = useState(product.colors[0]!);
   const [fabric, setFabric] = useState(product.fabrics[0]);
+  const available = (label: string) => inStockFor(product, label, color.name, fabric);
+  const [size, setSize] = useState<string | undefined>(() => product.sizes.find((s) => available(s.label))?.label);
+  const ready = !!size && available(size);
   const [qty, setQty] = useState(1);
   const [pop, setPop] = useState(false);
   const [dialog, setDialog] = useState<'fit' | 'guide' | null>(null);
@@ -77,16 +78,16 @@ export function ProductView({
   const total = formatMoney({ ...product.price, amountMinor: product.price.amountMinor * qty });
 
   const add = () => {
-    if (!size) return;
-    addToCart({ productSlug: product.slug, size, color: color.name, quantity: qty });
+    if (!size || !available(size)) return;
+    addToCart({ productSlug: product.slug, size, color: color.name, ...(fabric && { fabric }), quantity: qty });
   };
 
   // Offer "add to cart" as the page's main action; a host (Telegram MainButton) may render it natively.
   useEffect(() => {
-    setPrimaryAction({ label: size ? `В корзину · ${total}` : 'Выберите размер', onClick: add, disabled: !size });
+    setPrimaryAction({ label: ready ? `В корзину · ${total}` : size ? 'Нет в наличии' : 'Выберите размер', onClick: add, disabled: !ready });
     return () => setPrimaryAction(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `add` closes over exactly these values
-  }, [size, color.name, qty, total, product.slug]);
+  }, [size, color.name, fabric, ready, qty, total, product.slug]);
 
   return (
     <div className="px-page pt-8">
@@ -113,11 +114,14 @@ export function ProductView({
             <fieldset>
               <legend className="label-xs mb-2 text-muted-foreground">Размер{size && ` — ${size}`}</legend>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))] gap-1.5 [&>button]:min-w-0">
-                {product.sizes.map((s) => (
-                  <OptionChip key={s.label} selected={size === s.label} unavailable={!s.inStock} disabled={!s.inStock} onClick={() => setSize(s.label)} aria-label={`Размер ${s.label}${s.inStock ? '' : ', нет в наличии'}`}>
-                    {s.label}
-                  </OptionChip>
-                ))}
+                {product.sizes.map((s) => {
+                  const inStock = available(s.label);
+                  return (
+                    <OptionChip key={s.label} selected={size === s.label} unavailable={!inStock} disabled={!inStock} onClick={() => setSize(s.label)} aria-label={`Размер ${s.label}${inStock ? '' : ', нет в наличии'}`}>
+                      {s.label}
+                    </OptionChip>
+                  );
+                })}
               </div>
             </fieldset>
             <fieldset>
@@ -151,8 +155,8 @@ export function ProductView({
           </div>
 
           <div className="mt-6 flex gap-2">
-            <Button className="flex-1" onClick={add} disabled={!size}>
-              <ShoppingBag className="size-3.5" /> В корзину {total}
+            <Button className="flex-1" onClick={add} disabled={!ready}>
+              <ShoppingBag className="size-3.5" /> {size && !ready ? 'Нет в наличии' : `В корзину ${total}`}
             </Button>
             <Button variant="outline" size="icon" className="size-11" aria-pressed={liked} aria-label={liked ? 'Убрать из избранного' : 'Добавить в избранное'} onClick={() => {
                 if (!liked) setPop(true);
@@ -206,7 +210,7 @@ export function ProductView({
           <p className="label-xs truncate font-bold">{product.title}</p>
           <p className="label-xs text-muted-foreground">{size ? `Размер ${size}` : 'Выберите размер'}</p>
         </div>
-        <Button onClick={add} disabled={!size}>
+        <Button onClick={add} disabled={!ready}>
           В корзину · {total}
         </Button>
       </div>

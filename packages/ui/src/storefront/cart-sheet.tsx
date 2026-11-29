@@ -57,7 +57,7 @@ export function CartSheet() {
                 if (!p) return null;
                 const color = p.colors.find((c) => c.name === line.color) ?? p.colors[0]!;
                 return (
-                  <li key={`${line.productSlug}-${line.size}-${line.color}`} className="flex gap-4 py-4">
+                  <li key={`${line.productSlug}-${line.size}-${line.color}-${line.fabric ?? ''}`} className="flex gap-4 py-4">
                     <NavBlock href={href(`/products/${p.slug}`)} onNavigate={() => setOverlay(null)} label={p.title} className="w-16 shrink-0">
                       <ProductImage media={p.media[0]!} tone={color.hex} />
                     </NavBlock>
@@ -66,7 +66,7 @@ export function CartSheet() {
                         <div>
                           <p className="label-xs font-bold">{p.title}</p>
                           <p className="label-xs text-muted-foreground">
-                            {line.size} / {line.color} / {p.fabrics[0]}
+                            {[line.size, line.color, line.fabric ?? p.fabrics[0]].filter(Boolean).join(' / ')}
                           </p>
                         </div>
                         <p className="label-xs tabular-nums">{money(p.price.amountMinor * line.quantity)}</p>

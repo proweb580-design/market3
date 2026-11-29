@@ -20,6 +20,7 @@ test('a guest buys a T-shirt: cart → checkout → payment page → confirmed o
   const email = uniqueEmail('buyer');
   await page.locator('#co-email').fill(email);
   await page.locator('#co-name').fill('Ada Buyer');
+  await page.locator('#co-phone').fill('+998 90 123 45 67');
   await page.locator('#co-line1').fill('1 Main Street');
   await page.locator('#co-city').fill('Berlin');
   await page.locator('#co-postalCode').fill('10115');
