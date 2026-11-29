@@ -3,8 +3,8 @@
 import { ArrowRight, Send } from 'lucide-react';
 import { cn } from '../lib/utils';
 
-/** Opens the bot's Main Mini App (set in @BotFather); without one Telegram just opens the bot chat with its menu button. */
-export const miniAppUrl = (bot: string) => `https://t.me/${encodeURIComponent(bot)}?startapp`;
+/** Opens the chat with the store's bot (its greeting has the "Открыть магазин" button), not the Mini App straight away. */
+export const botChatUrl = (bot: string) => `https://t.me/${encodeURIComponent(bot)}`;
 
 export function TelegramIcon({ className }: { className?: string }) {
   // The paper plane, nudged left so it sits optically centred in a circle.
@@ -15,10 +15,10 @@ export function TelegramIcon({ className }: { className?: string }) {
 export function TelegramIconLink({ bot, className }: { bot: string; className?: string }) {
   return (
     <a
-      href={miniAppUrl(bot)}
+      href={botChatUrl(bot)}
       target="_blank"
       rel="noreferrer"
-      aria-label="Открыть магазин в Telegram"
+      aria-label="Открыть чат магазина в Telegram"
       className={cn('inline-flex size-11 items-center justify-center rounded-full border border-border text-foreground transition-colors hover:bg-foreground hover:text-background', className)}
     >
       <TelegramIcon className="size-5" />
@@ -39,7 +39,7 @@ export function TelegramBanner({ bot, name }: { bot: string; name: string }) {
           <p className="mt-1 text-sm text-muted-foreground">Каталог, корзина и заказы — в мини-приложении, прямо в Telegram. Следите за статусом заказа и пишите нам напрямую.</p>
         </div>
         <a
-          href={miniAppUrl(bot)}
+          href={botChatUrl(bot)}
           target="_blank"
           rel="noreferrer"
           className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-md bg-foreground px-6 text-sm font-semibold text-background transition-opacity hover:opacity-85"
