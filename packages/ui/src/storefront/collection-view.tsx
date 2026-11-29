@@ -171,7 +171,7 @@ export function CollectionView({ title, products }: { title: string; products: S
             <SheetTitle className="title-xl text-2xl">Фильтры</SheetTitle>
             <SheetDescription className="sr-only">Пол, размер, цвет, цена и наличие</SheetDescription>
           </div>
-          <div className="flex-1 overflow-y-auto px-6">
+          <div className="flex-1 overflow-y-auto px-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <fieldset className="border-b border-border py-6">
               <legend className="label-xs float-left mb-3 w-full font-bold">Пол</legend>
               <div className="clear-both flex flex-wrap gap-2">
