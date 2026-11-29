@@ -199,6 +199,17 @@
     transform: scale(1.35);
   }
 }
+/* Flip clock: the old top half folds down, then the new bottom half unfolds. */
+@keyframes flip-down {
+  to {
+    transform: rotateX(-90deg);
+  }
+}
+@keyframes flip-up {
+  from {
+    transform: rotateX(90deg);
+  }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {

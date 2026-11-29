@@ -206,6 +206,57 @@ function useCountdown(target: string) {
   return left;
 }
 
+/** One half of a flip card: a full-height number clipped to its top or bottom half. */
+function FlipHalf({ text, half, className }: { text: string; half: 'top' | 'bottom'; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'absolute inset-x-0 h-1/2 overflow-hidden backface-hidden',
+        half === 'top' ? 'top-0 rounded-t-lg bg-gradient-to-b from-[#2b2b2b] to-[#202020]' : 'bottom-0 rounded-b-lg bg-gradient-to-b from-[#1b1b1b] to-[#141414]',
+        className,
+      )}
+    >
+      <span className={cn('title-xl absolute inset-x-0 flex h-[200%] items-center justify-center leading-none tabular-nums', half === 'top' ? 'top-0' : 'bottom-0')}>
+        {text}
+      </span>
+    </span>
+  );
+}
+
+/** Split-flap card: on each change the old top folds down and the new bottom unfolds (instant with reduced motion). */
+function FlipCard({ value, label }: { value: number | null; label: string }) {
+  const text = value === null ? '--' : String(value).padStart(2, '0');
+  // `prev` is what the card showed before this change; the flip animates from it to `text`.
+  const [shown, setShown] = useState({ text, prev: text, flips: 0 });
+  if (shown.text !== text) setShown({ text, prev: shown.text, flips: shown.flips + 1 });
+  const { prev, flips } = shown;
+
+  return (
+    <div className="flex flex-col items-center">
+      <div className="relative h-[4.75rem] w-16 text-[2.25rem] text-white [perspective:480px] sm:h-24 sm:w-20 sm:text-[2.75rem] lg:h-36 lg:w-32 lg:text-[4.25rem]">
+        <span className="absolute inset-0 rounded-lg shadow-[0_14px_30px_-12px_rgba(0,0,0,0.8)]" />
+        <FlipHalf half="top" text={text} />
+        <FlipHalf half="bottom" text={prev} />
+        {flips > 0 && (
+          <Fragment key={flips}>
+            <FlipHalf half="top" text={prev} className="origin-bottom animate-[flip-down_.28s_ease-in_forwards] motion-reduce:hidden" />
+            <FlipHalf half="bottom" text={text} className="origin-top animate-[flip-up_.28s_ease-out_.28s_both] motion-reduce:animate-none" />
+          </Fragment>
+        )}
+        {/* Hinge: a dark seam with two small pins at the edges. */}
+        <span aria-hidden className="absolute inset-x-0 top-1/2 h-px -translate-y-px bg-black/80" />
+        <span aria-hidden className="absolute top-1/2 -left-0.5 size-1.5 -translate-y-1/2 rounded-full bg-black/70 ring-1 ring-white/10" />
+        <span aria-hidden className="absolute top-1/2 -right-0.5 size-1.5 -translate-y-1/2 rounded-full bg-black/70 ring-1 ring-white/10" />
+        <span className="sr-only">
+          {text} {label}
+        </span>
+      </div>
+      <span className="mt-3 text-[9px] uppercase tracking-[0.18em] text-white/60 sm:text-[10px]">{label}</span>
+    </div>
+  );
+}
+
 /** Reference §2.2d: drop teaser with a live countdown (client-only so prerendering stays deterministic). */
 export function DropCountdown() {
   const { store } = useStore();
@@ -227,20 +278,9 @@ export function DropCountdown() {
         <div className="absolute inset-0 flex flex-col items-center justify-center px-4 text-center text-white sm:px-6">
           <p className="label-xs opacity-80">{drop.eyebrow}</p>
           <h2 className="title-xl mt-2 max-w-[14ch] text-4xl sm:text-6xl">{drop.title}</h2>
-          <div className="mt-8 flex items-start gap-1.5 sm:gap-3" role="timer" aria-live="off">
-            {parts.map(([label, value], i) => (
-              <Fragment key={label}>
-                {i > 0 && <span aria-hidden className="title-xl pt-3 text-2xl text-white/35 sm:pt-5 sm:text-4xl">:</span>}
-                {/* Frosted tile with a fixed minimum width, so the row doesn't shift as digits change. */}
-                <div className="flex min-w-14 flex-col items-center rounded-md border border-white/15 bg-white/10 px-2 py-3 backdrop-blur-md sm:min-w-24 sm:py-5">
-                  <span className="overflow-hidden">
-                    <span key={value} className="title-xl block text-2xl leading-none tabular-nums sm:text-5xl motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-300">
-                      {value === null ? '--' : String(value).padStart(2, '0')}
-                    </span>
-                  </span>
-                  <span className="mt-2 text-[9px] uppercase tracking-[0.14em] text-white/60 sm:text-[10px]">{label}</span>
-                </div>
-              </Fragment>
+          <div className="mt-6 flex items-start gap-2 sm:gap-3 lg:mt-8 lg:gap-4" role="timer" aria-live="off">
+            {parts.map(([label, value]) => (
+              <FlipCard key={label} value={value} label={label} />
             ))}
           </div>
         </div>
