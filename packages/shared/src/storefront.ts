@@ -87,8 +87,7 @@ export interface StoreConfig {
   /** Flat shipping fee below the free-shipping threshold. */
   shippingFlatMinor: number;
   /** Home sections; null when the brand turned the section off (or the plan lacks it). */
-  /** `video`: optional background loop for wide screens (phones keep the panels). */
-  hero: { eyebrow: string; title: string; subtitle: string; panels: Panel[]; video?: HeroVideo } | null;
+  hero: { eyebrow: string; title: string; subtitle: string; panels: Panel[] } | null;
   featured: { title: string; subtitle: string; productSlugs: string[] } | null;
   grid: { title: string; collection: string } | null;
   drop: { eyebrow: string; title: string; endsAt: string; panel: Panel } | null;
@@ -133,14 +132,9 @@ const money = z.number().int().min(0).max(1_000_000_000_00);
 /** Same-store link, e.g. "/collections/fw26" — never another site. */
 const storePath = z.string().regex(/^\/(?!\/)[a-z0-9/_-]{0,120}$/, 'Use a path inside the store, e.g. /collections/new');
 
-/** An https URL, or a file shipped with the site itself, e.g. "/demo/hoodie.jpg". */
-const assetSrc = z.union([httpsUrl, z.string().regex(/^\/(?!\/)[a-z0-9/_.-]{1,200}$/)]);
-/** Poster: the still shown before the video plays (and instead of it with reduced motion). */
-export const heroVideoSchema = z.object({ src: assetSrc, poster: assetSrc.optional() }).strict();
-export type HeroVideo = z.infer<typeof heroVideoSchema>;
-
 export const panelSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('image'), src: assetSrc, alt: z.string().max(200) }).strict(),
+  // src: an https URL, or a file shipped with the site itself, e.g. "/demo/hoodie.jpg".
+  z.object({ type: z.literal('image'), src: z.union([httpsUrl, z.string().regex(/^\/(?!\/)[a-z0-9/_.-]{1,200}$/)]), alt: z.string().max(200) }).strict(),
   z
     .object({
       type: z.literal('art'),
@@ -280,7 +274,7 @@ export const storefrontContentSchema = z
       .strict(),
     sections: z
       .object({
-        hero: section({ eyebrow: z.string().max(60), title: text(40), subtitle: z.string().max(120), panels: z.array(panelSchema).min(1).max(5), video: heroVideoSchema.optional() }),
+        hero: section({ eyebrow: z.string().max(60), title: text(40), subtitle: z.string().max(120), panels: z.array(panelSchema).min(1).max(5) }),
         featured: section({ title: text(40), subtitle: z.string().max(120), productSlugs: z.array(catalogSlug).max(12) }),
         grid: section({ title: text(40), collection: catalogSlug }),
         drop: section({ eyebrow: z.string().max(60), title: text(80), endsAt: z.iso.datetime(), panel: panelSchema }),
