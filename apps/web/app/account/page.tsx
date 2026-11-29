@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@repo/ui/components/ui/button';
 import { Skeleton } from '@repo/ui/components/ui/skeleton';
 import { api, ApiError } from '../../lib/api';
@@ -19,9 +19,16 @@ export default function AccountPage() {
   const loadMe = useCallback(() => api<Me>('/auth/me').then(setMe).catch((e: unknown) => setError(e instanceof ApiError ? e.message : 'Не удалось загрузить аккаунт.')), []);
 
   useEffect(() => {
-    if (status === 'signedOut' && !leaving.current) router.replace('/login?next=/account');
+    if (status === 'signedOut') {
+      setMe(null); // never show the previous account's data
+      setError(null);
+      if (!leaving.current) router.replace('/login?next=/account');
+    }
     if (status === 'signedIn') void loadMe();
   }, [status, router, loadMe]);
+
+  // Next keeps this page alive (hidden) after navigating away; coming back after "Выйти" must redirect to sign-in again.
+  useLayoutEffect(() => () => void (leaving.current = false), []);
 
   const leave = async () => {
     leaving.current = true;
